@@ -1,0 +1,25 @@
+# Team roster for the Coach Notebook app.
+# Copy this file to players.yaml and fill in real values.
+#
+# doc_id: open the Google Doc and copy the ID from the URL:
+#   https://docs.google.com/document/d/<DOC_ID>/edit
+
+coach:
+  # Google account that owns/manages the docs (must match OAuth login)
+  email: coach@example.com
+
+# Optional: one shared Google Doc the whole team can edit
+# (team questions, core values, brainstorms). Omit until you create one.
+# team_doc:
+#   doc_id: "PASTE_SHARED_TEAM_DOC_ID_HERE"
+
+players:
+  - name: Alex Rivera
+    phone: "+1-555-0101"
+    email: alex@example.com
+    doc_id: "PASTE_GOOGLE_DOC_ID_HERE"
+
+  - name: Jordan Lee
+    phone: "+1-555-0102"
+    email: jordan@example.com
+    doc_id: "PASTE_GOOGLE_DOC_ID_HERE"

@@ -1,0 +1,19 @@
+# Google OAuth secrets — never commit
+app/credentials.json
+app/token.json
+credentials.json
+token.json
+
+# Local player roster (may contain PII)
+config/players.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+*.log

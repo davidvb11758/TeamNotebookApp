@@ -10,6 +10,10 @@
     .muted { color: #666; font-size: 0.9em; }
     .error { color: #b00020; }
     li { margin-bottom: 4px; overflow-wrap: anywhere; }
+    #docs { list-style: none; padding: 0; }
+    #docs li { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+               margin: 0; border-bottom: 1px solid #ddd; }
+    #docs a { padding: 12px 16px; } /* big enough to tap on a phone */
   </style>
 </head>
 <body>
@@ -35,6 +39,11 @@
     <button id="apply">Apply these changes</button>
     <button id="cancel">Cancel</button>
   </div>
+
+  <!-- Last on the page, so a long roster does not push send results out of sight. -->
+  <h2>Read and comment</h2>
+  <p class="muted">Each doc opens in a new tab.</p>
+  <ul id="docs"></ul>
 
   <script>
     var playerCount = 0;
@@ -96,12 +105,30 @@
       }
     }
 
+    function addDocLink(name, url) {
+      var item = document.createElement('li');
+      var label = document.createElement('span');
+      label.textContent = name;
+      var link = document.createElement('a');
+      link.textContent = 'Open';
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.setAttribute('aria-label', 'Open ' + name);
+      item.appendChild(label);
+      item.appendChild(link);
+      el('docs').appendChild(item);
+    }
+
     google.script.run
       .withSuccessHandler(function (data) {
         playerCount = data.players.length;
         hasTeamDoc = data.hasTeamDoc;
         el('who').textContent = 'Signed in as ' + data.coach;
-        el('players').textContent = 'Players (' + playerCount + '): ' + data.players.join(', ');
+        var names = data.players.map(function (p) { return p.name; });
+        el('players').textContent = 'Players (' + playerCount + '): ' + names.join(', ');
+        if (data.teamDocUrl) { addDocLink('Team shared doc', data.teamDocUrl); }
+        data.players.forEach(function (p) { addDocLink(p.name, p.url); });
         setBusy(false);
       })
       .withFailureHandler(function (err) {

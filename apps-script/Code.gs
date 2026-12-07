@@ -42,10 +42,14 @@ function doGet() {
 /** Data the page shows when it opens. */
 function getPageData() {
   var email = requireCoach_();
+  var teamDocId = readTeamDocId_();
   return {
     coach: email,
-    players: readPlayers_().map(function (p) { return p.name; }),
-    hasTeamDoc: readTeamDocId_() !== ''
+    players: readPlayers_().map(function (p) {
+      return { name: p.name, url: docUrl_(p.docId) };
+    }),
+    hasTeamDoc: teamDocId !== '',
+    teamDocUrl: teamDocId ? docUrl_(teamDocId) : ''
   };
 }
 
@@ -372,6 +376,10 @@ function fingerprint_(plan) {
 function toDocId_(value) {
   var match = value.match(/\/d\/([A-Za-z0-9_-]+)/);
   return match ? match[1] : value;
+}
+
+function docUrl_(docId) {
+  return 'https://docs.google.com/document/d/' + encodeURIComponent(docId) + '/edit';
 }
 
 /**

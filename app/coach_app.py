@@ -69,7 +69,7 @@ except Exception as exc:  # noqa: BLE001
 has_team_doc = bool(team.team_doc_id)
 
 with st.expander(f"Team roster ({len(team.players)} players)", expanded=False):
-    st.write(f"**Coach:** {team.coach_email}")
+    st.write(f"**Coaches:** {', '.join(team.coach_emails)}")
     if has_team_doc:
         st.markdown(f"**Team shared doc:** [Open team doc]({doc_url(team.team_doc_id)})")
     else:
@@ -191,7 +191,7 @@ with col_sync_players:
     sync_players = st.button(
         "Sync player doc sharing",
         use_container_width=True,
-        help="Each private journal: coach + that player only.",
+        help="Each private journal: coaches + that player only.",
     )
 
 with col_sync_team:
@@ -200,7 +200,7 @@ with col_sync_team:
         use_container_width=True,
         disabled=not has_team_doc,
         help=(
-            "Shared team doc: coach + all players as editors."
+            "Shared team doc: coaches + all players as editors."
             if has_team_doc
             else "Configure team_doc.doc_id in players.yaml first."
         ),

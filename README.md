@@ -8,7 +8,8 @@ Python desktop/web app for coaches who keep one private Google Doc per player, p
 - Optional `team_doc.doc_id` for one shared notebook the whole team can edit
 - Signs in with your Google account via OAuth (Google Cloud project)
 - Appends a dated coach prompt to private journals (**Player Response**) or the team doc (**Team responses**)
-- Syncs Drive sharing: private docs = coach + that player; team doc = coach + all players as editors
+- Syncs Drive sharing: private docs = coaches + that player; team doc = coaches + all players as editors
+- Supports several coaches, each signing in with their own Google account
 
 ## 1. Google Cloud setup
 
@@ -42,8 +43,9 @@ copy config\players.yaml.example config\players.yaml
 Edit `config/players.yaml`:
 
 ```yaml
-coach:
-  email: your-coach@gmail.com
+coaches:
+  - head-coach@gmail.com
+  - assistant-coach@gmail.com
 
 team_doc:
   doc_id: "shared_team_doc_id"   # optional
@@ -72,8 +74,8 @@ In the UI:
    - **Add to all player docs** — private journals
    - **Add to team shared doc** — one shared notebook (requires `team_doc`)
 3. Sharing (once per roster change):
-   - **Sync player doc sharing** — each journal: you + that player only
-   - **Sync team doc sharing** — team doc: you + every player as editor
+   - **Sync player doc sharing** — each journal: coaches + that player only
+   - **Sync team doc sharing** — team doc: coaches + every player as editor
 
 ### When to use which doc
 
@@ -99,7 +101,8 @@ Players see the label as a blue hyperlink (YouTube, Drive images, Drive PDFs). D
 
 | Who | Access |
 |-----|--------|
-| Coach (doc owner, OAuth account) | Full access |
+| Doc owner | Full access |
+| Every coach in config | Editor |
 | Matching player email from config | Editor |
 | Everyone else | No access after player sharing sync |
 
@@ -107,8 +110,16 @@ Players see the label as a blue hyperlink (YouTube, Drive images, Drive PDFs). D
 
 | Who | Access |
 |-----|--------|
-| Coach (owner) | Full access |
+| Doc owner | Full access |
+| Every coach in config | Editor (after team sharing sync) |
 | Every player email on the roster | Editor (after team sharing sync) |
+
+## Multiple coaches
+
+- List every coach under `coaches:` in `config/players.yaml`. The older `coach.email` entry still works and is merged into the list.
+- Each coach runs the app on their own computer and signs in with their own account. Never copy `app/token.json` between computers.
+- Add each coach as a **Test user** in Google Cloud, and give each one edit access to every doc (the owner can do this by running both syncs).
+- Keep `players.yaml` identical for all coaches. A sync from an out-of-date copy removes anyone it doesn't list.
 
 ## Project layout
 

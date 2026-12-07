@@ -21,7 +21,7 @@ class Player:
 
 @dataclass(frozen=True)
 class TeamConfig:
-    coach_email: str
+    coach_emails: tuple[str, ...]
     players: list[Player]
     team_doc_id: str | None = None
 
@@ -38,6 +38,29 @@ def _validate_doc_id(doc_id: str, label: str) -> str:
     return cleaned
 
 
+def _load_coach_emails(raw: dict) -> tuple[str, ...]:
+    """
+    Read coach emails from `coaches:` (a list) and/or the older `coach.email`.
+
+    Both are merged so that syncing never drops a coach listed in either place.
+    """
+    listed = raw.get("coaches") or []
+    if not isinstance(listed, list) or not all(isinstance(e, str) for e in listed):
+        raise ValueError("config.coaches must be a list of email addresses")
+
+    legacy = (raw.get("coach") or {}).get("email") or ""
+
+    emails: dict[str, str] = {}
+    for email in [legacy, *listed]:
+        cleaned = email.strip()
+        if cleaned:
+            emails.setdefault(cleaned.lower(), cleaned)
+
+    if not emails:
+        raise ValueError("config.coaches must list at least one coach email")
+    return tuple(emails.values())
+
+
 def load_config(path: Path | str | None = None) -> TeamConfig:
     config_path = Path(path) if path else DEFAULT_CONFIG
     if not config_path.exists():
@@ -50,10 +73,7 @@ def load_config(path: Path | str | None = None) -> TeamConfig:
         raise FileNotFoundError(f"Config not found: {config_path}\n{hint}")
 
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    coach = raw.get("coach") or {}
-    coach_email = (coach.get("email") or "").strip()
-    if not coach_email:
-        raise ValueError("config.coach.email is required")
+    coach_emails = _load_coach_emails(raw)
 
     team_doc_id: str | None = None
     team_doc = raw.get("team_doc") or {}
@@ -79,7 +99,7 @@ def load_config(path: Path | str | None = None) -> TeamConfig:
         raise ValueError("config.players must list at least one player")
 
     return TeamConfig(
-        coach_email=coach_email,
+        coach_emails=coach_emails,
         players=players,
         team_doc_id=team_doc_id,
     )

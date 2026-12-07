@@ -4,9 +4,13 @@
 # doc_id: open the Google Doc and copy the ID from the URL:
 #   https://docs.google.com/document/d/<DOC_ID>/edit
 
-coach:
-  # Google account that owns/manages the docs (must match OAuth login)
-  email: coach@example.com
+# Google accounts of every coach. Each coach signs in with their own account.
+# Anyone missing here loses access to the docs on the next sync (owner excepted),
+# so keep this list identical on every coach's computer.
+coaches:
+  - head.coach@example.com
+  - assistant.one@example.com
+  - assistant.two@example.com
 
 # Optional: one shared Google Doc the whole team can edit
 # (team questions, core values, brainstorms). Omit until you create one.

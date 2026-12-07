@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; }
+    textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; }
+    button { font: inherit; width: 100%; padding: 12px; margin-top: 12px; }
+    h2 { font-size: 1.1em; margin-top: 28px; }
+    .muted { color: #666; font-size: 0.9em; }
+    .error { color: #b00020; }
+    li { margin-bottom: 4px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Coach Notebook</h1>
+  <p class="muted" id="who">Loading…</p>
+  <p class="muted" id="players"></p>
+
+  <label for="prompt">Question / assignment</label>
+  <textarea id="prompt" rows="8" spellcheck="true"></textarea>
+  <p class="muted">To add a link: "label" (https://address)</p>
+
+  <button id="sendPlayers" disabled>Add to all player docs</button>
+  <button id="sendTeam" disabled>Add to team shared doc</button>
+
+  <h2>Sharing</h2>
+  <p class="muted">You see the changes first. Nothing happens until you apply them.</p>
+  <button id="syncPlayers" disabled>Sync player doc sharing</button>
+  <button id="syncTeam" disabled>Sync team doc sharing</button>
+
+  <p id="status" role="status"></p>
+  <div id="results"></div>
+  <div id="confirmSync" hidden>
+    <button id="apply">Apply these changes</button>
+    <button id="cancel">Cancel</button>
+  </div>
+
+  <script>
+    var playerCount = 0;
+    var hasTeamDoc = false;
+    var pending = null; // the previewed sync waiting for "Apply"
+    var el = function (id) { return document.getElementById(id); };
+
+    function showStatus(message, isError) {
+      el('status').textContent = message;
+      el('status').className = isError ? 'error' : '';
+    }
+
+    function setBusy(busy) {
+      el('sendPlayers').disabled = busy;
+      el('syncPlayers').disabled = busy;
+      el('sendTeam').disabled = busy || !hasTeamDoc;
+      el('syncTeam').disabled = busy || !hasTeamDoc;
+      el('apply').disabled = busy;
+      el('cancel').disabled = busy;
+    }
+
+    function clearResults() {
+      pending = null;
+      el('results').textContent = '';
+      el('confirmSync').hidden = true;
+    }
+
+    function addText(tag, text) {
+      var node = document.createElement(tag);
+      node.textContent = text;
+      el('results').appendChild(node);
+    }
+
+    function listResults(results) {
+      results.forEach(function (r) {
+        addText('p', (r.ok ? '✅ ' : '❌ ') + r.name + ': ' + r.message);
+      });
+      return results.filter(function (r) { return !r.ok; }).length;
+    }
+
+    /** Calls the script, keeping the buttons off until it answers. */
+    function call(name, args, onSuccess, failureHint) {
+      setBusy(true);
+      var runner = google.script.run
+        .withSuccessHandler(function (response) {
+          setBusy(false);
+          onSuccess(response);
+        })
+        .withFailureHandler(function (err) {
+          setBusy(false);
+          showStatus(err.message + (failureHint ? ' ' + failureHint : ''), true);
+        });
+      try {
+        runner[name].apply(runner, args);
+      } catch (err) {
+        // Without this the page would stay on "Sending…" with no explanation.
+        setBusy(false);
+        showStatus('The page could not call ' + name + ' in the script: ' + err.message, true);
+      }
+    }
+
+    google.script.run
+      .withSuccessHandler(function (data) {
+        playerCount = data.players.length;
+        hasTeamDoc = data.hasTeamDoc;
+        el('who').textContent = 'Signed in as ' + data.coach;
+        el('players').textContent = 'Players (' + playerCount + '): ' + data.players.join(', ');
+        setBusy(false);
+      })
+      .withFailureHandler(function (err) {
+        el('who').textContent = '';
+        showStatus(err.message, true);
+      })
+      .getPageData();
+
+    function send(functionName, question) {
+      var prompt = el('prompt').value;
+      if (!prompt.trim()) {
+        showStatus('Enter a prompt before sending.', true);
+        return;
+      }
+      if (!confirm(question)) {
+        return;
+      }
+      clearResults();
+      showStatus('Sending…');
+      call(functionName, [prompt], function (response) {
+        var failed = listResults(response.results);
+        if (!failed) {
+          showStatus('Done. Clickable links: ' + response.linkCount);
+          el('prompt').value = '';
+        } else if (failed === response.results.length) {
+          showStatus('Nothing was confirmed as added. Check the docs before trying again.', true);
+        } else {
+          showStatus(failed + ' failed. Sending again would repeat the prompt for the others.', true);
+        }
+      }, 'Check the Sent log and docs before trying again.');
+    }
+
+    function preview(kind) {
+      clearResults();
+      showStatus('Checking sharing…');
+      call('previewSync', [kind], function (plan) {
+        plan.docs.forEach(function (doc) {
+          var lines = doc.changes.concat(doc.notes);
+          if (doc.error) { lines.unshift('❌ ' + doc.error); }
+          if (!lines.length) { return; }
+          addText('h3', doc.name);
+          var list = document.createElement('ul');
+          lines.forEach(function (line) {
+            var item = document.createElement('li');
+            item.textContent = line;
+            list.appendChild(item);
+          });
+          el('results').appendChild(list);
+        });
+        if (plan.changeCount) {
+          pending = { kind: kind, fingerprint: plan.fingerprint };
+          el('confirmSync').hidden = false;
+          showStatus(plan.changeCount + ' change(s) planned. Nothing has changed yet.');
+        } else {
+          var failed = plan.docs.some(function (doc) { return doc.error; });
+          showStatus(failed ? 'Some docs could not be checked.' : 'Sharing is already correct.', failed);
+        }
+      });
+    }
+
+    el('sendPlayers').addEventListener('click', function () {
+      send('sendToPlayers', 'Add this prompt to ' + playerCount + ' player docs?');
+    });
+    el('sendTeam').addEventListener('click', function () {
+      send('sendToTeam', 'Add this prompt to the team shared doc?');
+    });
+    el('syncPlayers').addEventListener('click', function () { preview('players'); });
+    el('syncTeam').addEventListener('click', function () { preview('team'); });
+    el('cancel').addEventListener('click', function () {
+      clearResults();
+      showStatus('Cancelled. Nothing was changed.');
+    });
+    el('apply').addEventListener('click', function () {
+      var sync = pending;
+      if (!sync) { return; }
+      clearResults();
+      showStatus('Updating sharing…');
+      call('applySync', [sync.kind, sync.fingerprint], function (response) {
+        var failed = listResults(response.results);
+        showStatus(failed ? failed + ' change(s) failed.' : 'Sharing updated.', failed > 0);
+      });
+    });
+  </script>
+</body>
+</html>

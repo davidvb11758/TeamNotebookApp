@@ -273,7 +273,7 @@ def append_prompt_to_team_doc(config: TeamConfig, prompt: str) -> OpResult:
     team_target = Player(
         name="Team shared doc",
         phone="",
-        email=config.coach_email,
+        email="",
         doc_id=config.team_doc_id,
     )
     parsed = parse_prompt_links(prompt)
@@ -312,13 +312,13 @@ def append_prompt_to_team_doc(config: TeamConfig, prompt: str) -> OpResult:
 
 def sync_team_doc_permissions(config: TeamConfig) -> OpResult:
     """
-    Ensure the shared team doc is editable by the coach (owner) and every
-    player on the roster. Removes other non-owner user/public shares.
+    Ensure the shared team doc is editable by every coach and every player
+    on the roster. Removes other non-owner user/public shares.
     """
     team_target = Player(
         name="Team shared doc",
         phone="",
-        email=config.coach_email,
+        email="",
         doc_id=config.team_doc_id or "",
     )
     if not config.team_doc_id:
@@ -329,9 +329,9 @@ def sync_team_doc_permissions(config: TeamConfig) -> OpResult:
         )
 
     try:
-        msg = _restrict_doc_to_coach_and_roster(
+        msg = _restrict_doc_to_coaches_and_roster(
             config.team_doc_id,
-            config.coach_email,
+            config.coach_emails,
             config.players,
         )
         return OpResult(player=team_target, ok=True, message=msg)
@@ -345,18 +345,50 @@ def sync_team_doc_permissions(config: TeamConfig) -> OpResult:
         return OpResult(player=team_target, ok=False, message=str(exc))
 
 
-def _restrict_doc_to_coach_and_roster(
+def _ensure_coaches_can_edit(
+    drive,
     doc_id: str,
-    coach_email: str,
+    coach_emails: tuple[str, ...],
+    permissions: list[dict[str, Any]],
+) -> list[str]:
+    """Give every coach editor access, leaving higher roles (e.g. owner) alone."""
+    by_email = {(p.get("emailAddress") or "").lower(): p for p in permissions}
+    notes: list[str] = []
+    for coach_email in coach_emails:
+        existing = by_email.get(coach_email.lower())
+        if not existing:
+            drive.permissions().create(
+                fileId=doc_id,
+                body={"type": "user", "role": "writer", "emailAddress": coach_email},
+                sendNotificationEmail=True,
+                emailMessage="You have been given coach access to a team notebook.",
+                supportsAllDrives=True,
+                fields="id",
+            ).execute()
+            notes.append(f"Shared with coach {coach_email} as writer")
+        elif existing.get("role") in ("reader", "commenter"):
+            drive.permissions().update(
+                fileId=doc_id,
+                permissionId=existing["id"],
+                body={"role": "writer"},
+                supportsAllDrives=True,
+            ).execute()
+            notes.append(f"Updated coach {coach_email} role to writer")
+    return notes
+
+
+def _restrict_doc_to_coaches_and_roster(
+    doc_id: str,
+    coach_emails: tuple[str, ...],
     players: list[Player],
     *,
     player_role: str = "writer",
 ) -> str:
-    """Share doc with every roster email as editor; remove unexpected shares."""
+    """Share doc with coaches and roster as editors; remove unexpected shares."""
     drive = _drive_service()
-    coach = coach_email.strip().lower()
+    coaches = {email.lower() for email in coach_emails}
     roster_emails = {p.email.strip().lower() for p in players if p.email.strip()}
-    allowed = {coach} | roster_emails
+    allowed = coaches | roster_emails
 
     notes: list[str] = []
     permissions = _list_permissions(drive, doc_id)
@@ -391,9 +423,11 @@ def _restrict_doc_to_coach_and_roster(
         if p.get("role") != "owner" and p.get("emailAddress")
     }
 
+    notes.extend(_ensure_coaches_can_edit(drive, doc_id, coach_emails, permissions))
+
     for player in players:
         email = player.email.strip().lower()
-        if not email or email == coach:
+        if not email or email in coaches:
             continue
         existing = by_email.get(email)
         if existing:
@@ -449,23 +483,22 @@ def _list_permissions(drive, file_id: str) -> list[dict[str, Any]]:
     return perms
 
 
-def restrict_doc_to_coach_and_player(
+def restrict_doc_to_coaches_and_player(
     player: Player,
-    coach_email: str,
+    coach_emails: tuple[str, ...],
     *,
     player_role: str = "writer",
 ) -> str:
     """
-    Ensure the doc is private to the coach (owner) and this player.
+    Ensure the doc is private to the coaches and this player.
 
-    Removes user shares that are not the coach or player. Leaves the owner
+    Removes user shares that are not a coach or the player. Leaves the owner
     permission untouched. Does not remove domain/anyone links unless present
     as type=anyone or type=domain (those are removed).
     """
     drive = _drive_service()
-    coach = coach_email.strip().lower()
     player_email = player.email.strip().lower()
-    allowed = {coach, player_email}
+    allowed = {email.lower() for email in coach_emails} | {player_email}
 
     notes: list[str] = []
     permissions = _list_permissions(drive, player.doc_id)
@@ -492,6 +525,10 @@ def restrict_doc_to_coach_and_player(
                 fileId=player.doc_id, permissionId=perm_id, supportsAllDrives=True
             ).execute()
             notes.append(f"Removed share for {email}")
+
+    notes.extend(
+        _ensure_coaches_can_edit(drive, player.doc_id, coach_emails, permissions)
+    )
 
     # Ensure player can edit
     existing_player = next(
@@ -525,7 +562,7 @@ def restrict_doc_to_coach_and_player(
             sendNotificationEmail=True,
             emailMessage=(
                 f"Your coach shared a private reflection notebook with you "
-                f"({player.name}). Only you and your coach can open this document."
+                f"({player.name}). Only you and your coaching staff have access."
             ),
             supportsAllDrives=True,
             fields="id",
@@ -536,11 +573,11 @@ def restrict_doc_to_coach_and_player(
 
 
 def sync_all_permissions(config: TeamConfig) -> list[OpResult]:
-    """Apply coach+player-only sharing rules to every configured doc."""
+    """Apply coaches+player-only sharing rules to every configured doc."""
     results: list[OpResult] = []
     for player in config.players:
         try:
-            msg = restrict_doc_to_coach_and_player(player, config.coach_email)
+            msg = restrict_doc_to_coaches_and_player(player, config.coach_emails)
             results.append(OpResult(player=player, ok=True, message=msg))
         except HttpError as exc:
             results.append(
